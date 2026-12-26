@@ -1,122 +1,93 @@
 name: ساخت APK آوات
-
 on: workflow_dispatch
-
 env:
-  APP_URL: "https://avat-app-6edc.onbelmo.uk"
-
+  APP_URL: "https://avat-app-6edc.onbelmo.uk"   # آدرس خودت
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
+        with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-
-      - name: نصب Pillow
-        run: pip install Pillow
-
-      - name: ساخت آیکون‌های اندروید
-        run: |
-          python - <<'PY'
-          from PIL import Image, ImageOps, ImageDraw
-          from pathlib import Path
-
-          source = Image.open("avat.png").convert("RGBA")
-          sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192
-          }
-
-          for folder, size in sizes.items():
-              path = Path("app/src/main/res") / folder
-              path.mkdir(parents=True, exist_ok=True)
-              icon = ImageOps.fit(source, (size, size), method=Image.Resampling.LANCZOS)
-              icon.save(path / "ic_launcher.png")
-          PY
-
+        with: { gradle-version: "8.9" }
       - name: ساخت پروژه
         run: |
           mkdir -p app/src/main/java/ir/avat/app
-
           cat > settings.gradle <<'X'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
           include ':app'
           X
-
+          echo 'android.useAndroidX=true' > gradle.properties
           cat > app/build.gradle <<'X'
           plugins { id 'com.android.application' version '8.7.3' }
           android {
             namespace 'ir.avat.app'
             compileSdk 35
-            defaultConfig {
-              applicationId 'ir.avat.app'
-              minSdk 21
-              targetSdk 35
-              versionCode 1
-              versionName '1.0'
-            }
+            defaultConfig { applicationId 'ir.avat.app'; minSdk 21; targetSdk 35; versionCode 1; versionName '1.0' }
           }
+          dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
           X
-
           cat > app/src/main/AndroidManifest.xml <<'X'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
-            <application
-              android:label="آوات"
-              android:icon="@mipmap/ic_launcher"
-              android:roundIcon="@mipmap/ic_launcher"
-              android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <application android:label="آوات" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN"/>
-                  <category android:name="android.intent.category.LAUNCHER"/>
-                </intent-filter>
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
             </application>
           </manifest>
           X
-
           cat > app/src/main/java/ir/avat/app/MainActivity.java <<X
           package ir.avat.app;
-          import android.app.Activity; import android.content.Intent; import android.os.Bundle; import android.webkit.*; import android.widget.Toast;
+          import android.app.Activity; import android.net.Uri; import android.os.Bundle; import android.view.View; import android.webkit.*; import android.widget.*;
+          import androidx.webkit.*;
           public class MainActivity extends Activity {
-            WebView w; long last;
+            WebView app, web; long last;
             protected void onCreate(Bundle b) {
-              super.onCreate(b); w = new WebView(this); setContentView(w);
-              w.getSettings().setJavaScriptEnabled(true); w.getSettings().setDomStorageEnabled(true);
+              super.onCreate(b); FrameLayout f = new FrameLayout(this); app = make(); web = make(); f.addView(app); f.addView(web); web.setVisibility(View.GONE); setContentView(f);
+              proxy(getPreferences(0).getString("proxy", ""));
+              app.loadUrl("$APP_URL");
+            }
+            WebView make() {
+              WebView w = new WebView(this); w.getSettings().setJavaScriptEnabled(true); w.getSettings().setDomStorageEnabled(true);
+              w.setWebChromeClient(new WebChromeClient());
               w.setWebViewClient(new WebViewClient() {
-                public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                  if (!r.isForMainFrame() || r.getUrl().toString().startsWith("$APP_URL")) return false;
-                  try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception e) {}
-                  return true;
+                public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return r.isForMainFrame() && route(v, r.getUrl().toString()); }
+                public boolean shouldOverrideUrlLoading(WebView v, String u) { return route(v, u); }
+                public void onReceivedError(WebView v, int c, String d, String u) {
+                  if (v == app && u.startsWith("$APP_URL") && !getPreferences(0).getString("proxy", "").isEmpty()) { proxy(""); say("پروکسی کار نکرد و خاموش شد"); app.loadUrl("$APP_URL"); }
                 }
               });
-              w.loadUrl("$APP_URL");
+              return w;
             }
+            boolean route(WebView v, String u) {
+              if (u.startsWith("avatproxy:")) { if (v == app) { proxy(Uri.decode(u.substring(10))); app.loadUrl("$APP_URL"); } return true; }
+              if (!u.startsWith("http")) return true;
+              if (v == web || u.startsWith("$APP_URL")) return false;
+              web.setVisibility(View.VISIBLE); web.loadUrl(u); return true;
+            }
+            void proxy(String p) {
+              if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) { if (!p.isEmpty()) say("WebView گوشی را آپدیت کن"); return; }
+              Runnable none = new Runnable() { public void run() {} };
+              try {
+                if (p.isEmpty()) ProxyController.getInstance().clearProxyOverride(getMainExecutorCompat(), none);
+                else ProxyController.getInstance().setProxyOverride(new ProxyConfig.Builder().addProxyRule(p).build(), getMainExecutorCompat(), none);
+                getPreferences(0).edit().putString("proxy", p).apply();
+              } catch (IllegalArgumentException e) { say("آدرس پروکسی درست نیست"); }
+            }
+            java.util.concurrent.Executor getMainExecutorCompat() { return new java.util.concurrent.Executor() { public void execute(Runnable r) { runOnUiThread(r); } }; }
+            void say(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
             public void onBackPressed() {
-              if (w.canGoBack()) { w.goBack(); return; }
-              if (System.currentTimeMillis() - last < 2000) finish();
-              else { last = System.currentTimeMillis(); Toast.makeText(this, "برای خروج دوباره بزن", Toast.LENGTH_SHORT).show(); }
+              if (web.getVisibility() == View.VISIBLE) {
+                if (web.canGoBack()) web.goBack(); else { web.loadUrl("about:blank"); web.clearHistory(); web.setVisibility(View.GONE); }
+                return;
+              }
+              if (app.canGoBack()) { app.goBack(); return; }
+              if (System.currentTimeMillis() - last < 2000) finish(); else { last = System.currentTimeMillis(); say("برای خروج دوباره بزن"); }
             }
           }
           X
-
           gradle assembleDebug
-
       - uses: actions/upload-artifact@v4
-        with:
-          name: avat-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+        with: { name: avat-apk, path: app/build/outputs/apk/debug/app-debug.apk }
