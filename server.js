@@ -13,9 +13,16 @@ async function page(url) {
   } catch { return ''; }
 }
 async function api(type, q) {
+  if (type === 'quiz') {
+    const m = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_KEY || '' },
+      body: JSON.stringify({ contents: [{ parts: [{ text: `۵ سوال چهارگزینه‌ای فارسی برای «${q}» بساز. فقط JSON: [{"q":"","o":["","","",""],"a":0}] که a شماره گزینه درست از صفر است.` }] }], generationConfig: { responseMimeType: 'application/json' } }), signal: AbortSignal.timeout(40000) });
+    const d = await r.json(); if (!d.candidates) throw new Error(process.env.GEMINI_KEY ? (d.error?.message || 'no result') : 'GEMINI_KEY is not set');
+    return { items: JSON.parse(d.candidates[0].content.parts[0].text) };
+  }
   if (type === 'youtube') {
     const r = await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&safeSearch=strict&maxResults=15&q=' + encodeURIComponent(q) + '&key=' + process.env.YT_KEY);
-    const d = await r.json(); if (!d.items) throw 0; return d;
+    const d = await r.json(); if (!d.items) throw new Error(process.env.YT_KEY ? (d.error?.message || 'no result') : 'YT_KEY is not set'); return d;
   }
   if (type === 'aparat') {
     const r = await fetch('https://www.aparat.com/etc/api/videoBySearch/text/' + encodeURIComponent(q) + '/perpage/20', { signal: AbortSignal.timeout(8000) });
@@ -47,7 +54,7 @@ http.createServer(async (req, res) => {
     const k = type + q, hit = cache.get(k);
     if (hit && Date.now() - hit.at < 864e5) out = hit.out;
     else { out = await api(type, q); if (cache.size > 500) cache.clear(); cache.set(k, { out, at: Date.now() }); }
-  } catch { code = 502; out = { error: 'failed' }; }
+  } catch (e) { code = 502; out = { error: 'failed', reason: e?.message }; }
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(out));
 }).listen(process.env.PORT || 3000, '0.0.0.0');
