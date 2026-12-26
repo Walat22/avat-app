@@ -14,11 +14,10 @@ async function page(url) {
 }
 async function api(type, q) {
   if (type === 'quiz') {
-    const m = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_KEY || '' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: `۵ سوال چهارگزینه‌ای فارسی برای «${q}» بساز. فقط JSON: [{"q":"","o":["","","",""],"a":0}] که a شماره گزینه درست از صفر است.` }] }], generationConfig: { responseMimeType: 'application/json' } }), signal: AbortSignal.timeout(40000) });
-    const d = await r.json(); if (!d.candidates) throw new Error(process.env.GEMINI_KEY ? (d.error?.message || 'no result') : 'GEMINI_KEY is not set');
-    return { items: JSON.parse(d.candidates[0].content.parts[0].text) };
+    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.GROQ_KEY },
+      body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b', response_format: { type: 'json_object' }, messages: [{ role: 'user', content: `۵ سوال چهارگزینه‌ای فارسی برای «${q}» بساز. فقط JSON: {"items":[{"q":"","o":["","","",""],"a":0}]} که a شماره گزینه درست از صفر است.` }] }), signal: AbortSignal.timeout(40000) });
+    const d = await r.json(); if (!d.choices) throw new Error(process.env.GROQ_KEY ? (d.error?.message || 'no result') : 'GROQ_KEY is not set');
+    return JSON.parse(d.choices[0].message.content);
   }
   if (type === 'youtube') {
     const r = await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&safeSearch=strict&maxResults=15&q=' + encodeURIComponent(q) + '&key=' + process.env.YT_KEY);
