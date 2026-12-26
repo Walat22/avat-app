@@ -1,7 +1,7 @@
 name: ساخت APK آوات
 on: workflow_dispatch
 env:
-  APP_URL: "https://YOUR-APP.onbelmo.io"   # آدرس خودت
+  APP_URL: "https://avat-app-6edc.onbelmo.uk"   # آدرس خودت
 jobs:
   build:
     runs-on: ubuntu-latest
