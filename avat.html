@@ -1642,14 +1642,21 @@ const hash=s=>[...s].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
 const LV={primary:'ابتدایی',mid1:'متوسطه اول',mid2:'متوسطه دوم',uni:'دانشگاه'};
 const mk=(o,cat)=>{if(!/^https?:\/\//i.test(o.url||''))return;const id=hash(o.url+cat);if(mockContent.some(m=>m.id===id))return;
  const yt=/youtu\.?be/.test(o.url);
- mockContent.push({id,category:o.category||cat,title:clean(o.title),desc:clean(o.desc||LV[o.category||cat]),url:o.url.replace(/["'<> ]/g,''),format:o.format||(yt?'video':'text'),source:yt?'youtube':'google',meta:yt?'یوتیوب':/aparat\.com/.test(o.url)?'آپارات':'وب'})};
+ mockContent.push({id,sub:o.sub,category:o.category||cat,title:clean(o.title),desc:clean(o.desc||LV[o.category||cat]),url:o.url.replace(/["'<> ]/g,''),format:o.format||(yt?'video':'text'),source:yt?'youtube':'google',meta:yt?'یوتیوب':/aparat\.com/.test(o.url)?'آپارات':'وب'})};
+const G={primary:['اول','دوم','سوم','چهارم','پنجم','ششم'].map(x=>'پایه '+x+' ابتدایی'),mid1:['هفتم','هشتم','نهم'].map(x=>'پایه '+x),mid2:['دهم','یازدهم','دوازدهم'].flatMap(x=>['ریاضی','تجربی','انسانی','فنی و حرفه‌ای'].map(r=>x+' '+r)),uni:['کامپیوتر','برق','مکانیک','عمران','پزشکی','پرستاری','حقوق','حسابداری','مدیریت','روانشناسی'].map(x=>'دانشگاه رشته '+x)};
+const sub=Object.fromEntries(Object.keys(G).map(k=>[k,get('avat_g_'+k,G[k][0])]));
 const books=()=>Object.keys(LV).forEach(c=>mk({title:'کتاب‌های درسی رسمی (chap.sch.ir)',url:'https://chap.sch.ir'},c==='uni'?'x':c));
 const load=()=>{books();get('avat_items',[]).forEach(o=>mk(o));get('avat_remote',[]).forEach(o=>mk(o));get('avat_saved',[]).forEach(o=>{if(!mockContent.some(m=>m.id===o.id))mockContent.push(o)})};
-async function aparat(cat){if(!LV[cat]||!navigator.onLine)return;try{const r=await(await fetch(API+'?type=aparat&q='+encodeURIComponent('آموزش درسی '+LV[cat]))).json();if(r.error)throw 0;(r.videobysearch||[]).forEach(v=>{if(!/^\w+$/.test(v.uid))return;mk({title:v.title,desc:v.sender_name,url:'https://www.aparat.com/v/'+v.uid,format:'video'},cat)});redraw()}catch(e){showToast('دریافت از آپارات ناموفق بود')}}
+async function aparat(cat){if(!LV[cat]||!navigator.onLine)return;try{const r=await(await fetch(API+'?type=aparat&q='+encodeURIComponent('آموزش درسی '+sub[cat]))).json();if(r.error)throw 0;const g=sub[cat];(r.videobysearch||[]).forEach(v=>{if(!/^\w+$/.test(v.uid))return;mk({title:v.title,desc:v.sender_name,url:'https://www.aparat.com/v/'+v.uid,format:'video',sub:g},cat)});redraw()}catch(e){showToast('دریافت از آپارات ناموفق بود')}}
 const redraw=()=>{if(currentView==='content')renderContentGrid(selectedDiamondData?.key)};
 async function remote(){const u=get('avat_feed','');if(!u)return;try{const d=await(await fetch(u)).json();put('avat_remote',d);load();redraw()}catch(e){showToast('فهرست مطالب دریافت نشد')}}
-async function youtube(cat){const k=get('avat_ytkey','');if(!k||!LV[cat]||!navigator.onLine)return;try{const r=await(await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&safeSearch=strict&maxResults=15&q='+encodeURIComponent('آموزش درسی '+LV[cat])+'&key='+k)).json();if(r.error)throw 0;r.items.forEach(v=>mk({title:v.snippet.title,desc:v.snippet.channelTitle,url:'https://youtu.be/'+v.id.videoId},cat));redraw()}catch(e){showToast('جستجوی یوتیوب ناموفق بود (کلید یا اتصال)')}}
+async function youtube(cat){const g=sub[cat];if(!g||!navigator.onLine)return;try{const r=await(await fetch(API+'?type=youtube&q='+encodeURIComponent('آموزش درسی '+g))).json();if(!r.items)throw 0;r.items.forEach(v=>mk({title:v.snippet.title,desc:v.snippet.channelTitle,url:'https://youtu.be/'+v.id.videoId,sub:g},cat));redraw()}catch(e){showToast('جستجوی یوتیوب ناموفق بود')}}
 const enter=window.enterSelectedSection;window.enterSelectedSection=()=>{enter();aparat(selectedDiamondData?.key);youtube(selectedDiamondData?.key)};
+/* grades */
+const rg=window.renderContentGrid;window.renderContentGrid=(k,q)=>{let s=$('av-g');if(!s){s=document.createElement('select');s.id='av-g';s.className='glass rounded-xl p-3 mb-3 text-sm w-full';$('view-content').prepend(s)}
+ s.hidden=!G[k];if(G[k]){s.innerHTML=G[k].map(x=>`<option${x===sub[k]?' selected':''}>${x}</option>`).join('');s.onchange=()=>{sub[k]=s.value;put('avat_g_'+k,s.value);redraw();aparat(k);youtube(k)}}
+ const all=mockContent.slice();if(G[k]){const keep=all.filter(m=>!m.sub||m.sub===sub[k]);mockContent.splice(0,mockContent.length,...keep)}
+ rg(k,q);mockContent.splice(0,mockContent.length,...all)};
 /* offline */
 const db=()=>new Promise((y,n)=>{const r=indexedDB.open('avat',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>y(r.result);r.onerror=n});
 const idb=async(mode,f)=>{const d=await db();return new Promise((y,n)=>{const t=d.transaction('f',mode),q=f(t.objectStore('f'));t.oncomplete=()=>y(q.result);t.onerror=n})};
@@ -1694,14 +1701,16 @@ function lang(l){const w=document.createTreeWalker(document.body,4);let n;while(
 const box=(view,html)=>{const d=document.createElement('div');d.className='glass rounded-2xl p-4 mt-4 flex flex-col gap-2 text-xs';d.innerHTML=html;$(view).appendChild(d);d.querySelectorAll('input,select,button').forEach(e=>e.style.cssText='padding:10px;border-radius:12px;border:1px solid #38bdf8;background:transparent;color:inherit')};
 addEventListener('DOMContentLoaded',()=>{load();remote();
  box('view-profile','<b>زبان / Language / اللغة</b><select id="av-lang"><option value="fa">فارسی</option><option value="en">English</option><option value="ar">العربية</option></select>');
- box('view-dev','<b>اتصال‌ها</b><input id="av-key" placeholder="YouTube Data API key"><input id="av-feed" placeholder="آدرس فایل JSON مطالب"><button id="av-s">ذخیره تنظیمات</button><b>افزودن مطلب</b><input id="av-t" placeholder="عنوان"><input id="av-u" placeholder="لینک https"><select id="av-c">'+Object.entries(LV).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')+'</select><select id="av-f"><option value="video">ویدیو</option><option value="text">متن / جزوه</option><option value="audio">صوت</option></select><button id="av-a">افزودن</button>');
+ box('view-dev','<b>اتصال‌ها</b><input id="av-feed" placeholder="آدرس فایل JSON مطالب"><button id="av-s">ذخیره تنظیمات</button><b>افزودن مطلب</b><input id="av-t" placeholder="عنوان"><input id="av-u" placeholder="لینک https"><select id="av-c">'+Object.entries(LV).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')+'</select><select id="av-f"><option value="video">ویدیو</option><option value="text">متن / جزوه</option><option value="audio">صوت</option></select><button id="av-a">افزودن</button>');
  $('av-lang').value=get('avat_lang','fa');$('av-lang').onchange=e=>lang(e.target.value);lang(get('avat_lang','fa'));
- $('av-key').value=get('avat_ytkey','');$('av-feed').value=get('avat_feed','');
- $('av-s').onclick=()=>{put('avat_ytkey',$('av-key').value.trim());put('avat_feed',$('av-feed').value.trim());showToast('ذخیره شد');remote()};
+ $('av-feed').value=get('avat_feed','');
+ $('av-s').onclick=()=>{put('avat_feed',$('av-feed').value.trim());showToast('ذخیره شد');remote()};
  $('av-a').onclick=()=>{const o={title:$('av-t').value.trim(),url:$('av-u').value.trim(),category:$('av-c').value,format:$('av-f').value};if(!o.title||!/^https?:\/\//.test(o.url))return showToast('عنوان و لینک درست وارد کن');put('avat_items',[...get('avat_items',[]),o]);mk(o);showToast('اضافه شد')};
  const dl=document.createElement('div');dl.className='flex flex-col gap-2 mt-4';$('view-saved').appendChild(dl);
  const downloads=async()=>{const keys=await idb('readonly',s=>s.getAllKeys()).catch(()=>[]);dl.innerHTML='<b>دانلودها (روی حافظه گوشی)</b>';mockContent.filter(m=>keys.includes(m.id)).forEach(m=>{const b=document.createElement('button');b.className='glass rounded-xl p-3 text-xs text-right';b.textContent=m.title;b.onclick=()=>openVideoModal(m.title);dl.appendChild(b)})};
  const sg=window.renderSavedGrid;window.renderSavedGrid=()=>{sg();downloads()};navigator.storage?.persist?.();
+ const dev=document.querySelector('[onclick*="\'dev\'"]');const showDev=()=>{if(dev)dev.style.display=get('avat_dev',false)?'':'none'};showDev();
+ let taps=0;$('av-lang').previousElementSibling.onclick=()=>{if(++taps<7||$('av-pw'))return;box('view-profile','<input id="av-pw" type="password" placeholder="رمز توسعه‌دهنده"><button id="av-ok">تأیید</button>');$('av-ok').onclick=async()=>{const r=await fetch(API+'?type=dev',{headers:{'X-Pass':encodeURIComponent($('av-pw').value)}}).catch(()=>null);put('avat_dev',!!r?.ok);showDev();showToast(r?.ok?'پنل باز شد':'رمز درست نیست')}};
  addEventListener('popstate',e=>{if(currentView==='quiz'){const s=e.state?.step||'quiz-setup';steps.forEach(x=>$(x).classList.toggle('hidden',x!==s))}});
 });
 })();
