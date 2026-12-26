@@ -1635,7 +1635,7 @@
     </script>
 <script>
 (()=>{
-const API='/api';
+const API='https://avat-app-6edc.onbelmo.uk/api';
 const $=id=>document.getElementById(id), get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}}, put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const clean=s=>String(s||'').replace(/&[#\w]+;/g,' ').replace(/[<>"'`\\]/g,' ').trim();
 const hash=s=>[...s].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
@@ -1729,7 +1729,24 @@ addEventListener('DOMContentLoaded',()=>{load();remote();
  box('view-profile','<b>پروکسی (HTTP یا SOCKS)</b><input id="av-px" dir="ltr" placeholder="1.2.3.4:8080 یا socks://1.2.3.4:1080"><button id="av-pxs">ذخیره (خالی = خاموش)</button>');$('av-px').value=get('avat_px','');$('av-pxs').onclick=()=>{const v=$('av-px').value.trim();put('avat_px',v);location.href='avatproxy:'+encodeURIComponent(v)};
  const find=document.createElement('div');find.className='flex gap-2 mb-3';find.innerHTML='<input id="av-q" class="glass rounded-xl p-3 text-sm w-full bg-transparent" placeholder="رشته، پایه یا اسم کتاب"><button class="rounded-xl px-4 bg-sky-500 text-white text-xs">ببین</button>';$('view-content').prepend(find);find.lastChild.onclick=()=>{$('global-search').value=$('av-q').value;performSearch()};
  box('view-quiz','<b>آزمون‌ساز</b><input id="av-qz" placeholder="اسم کتاب، درس و پایه"><button id="av-qb">بساز</button>');const area=document.createElement('div');area.className='flex flex-col gap-2 mt-2 text-xs';$('view-quiz').appendChild(area);
- $('av-qb').onclick=async()=>{const q=$('av-qz').value.trim();if(q.length<3)return;area.textContent='در حال ساخت آزمون...';try{const r=await(await fetch(API+'?type=quiz&q='+encodeURIComponent(q))).json();if(!r.items)throw new Error(r.reason||'خطا');area.textContent='سوال‌ها ساخته هوش مصنوعی‌اند؛ با کتاب تطبیق بده.';r.items.forEach((x,i)=>{const c=document.createElement('div');c.className='glass rounded-2xl p-3 flex flex-col gap-2';c.textContent=(i+1)+'. '+x.q;x.o.forEach((o,j)=>{const b=document.createElement('button');b.className='rounded-xl p-2 border border-sky-400';b.textContent=o;b.onclick=()=>{b.textContent=o+(j===x.a?' ✅':' ❌')};c.appendChild(b)});area.appendChild(c)})}catch(e){area.textContent='آزمون ساخته نشد: '+e.message}};
+ $('av-qb').onclick=async()=>{const q=$('av-qz').value.trim();if(q.length<3)return;area.textContent='در حال ساخت آزمون...';try{const r=await(await fetch(API+'?type=quiz&q='+encodeURIComponent(q))).json();const l=(r.items||[]).filter(x=>x.o?.length===4&&x.o[x.a]!==undefined);if(!l.length)throw new Error(r.reason||'خطا');area.textContent='';exam(l)}catch(e){area.textContent='آزمون ساخته نشد: '+e.message}};
+ const exam=list=>{const ans=[];let i=0;const el=(tag,css,text,to)=>{const e=document.createElement(tag);e.style.cssText=css;if(text)e.textContent=text;to?.appendChild(e);return e};
+ const p=el('div','position:fixed;inset:0;z-index:99;overflow-y:auto;background:#0f172a;color:#fff;padding:20px;direction:rtl',null,document.body);p.id='av-exam';
+ history.pushState({view:currentView,exam:1},'','#exam');
+ const card='border-radius:20px;padding:16px;margin:10px 0;background:#1e293b;line-height:1.9', btn='display:block;width:100%;text-align:right;border-radius:999px;padding:14px 18px;margin:10px 0;border:2px solid #334155;background:#1e293b;color:#fff';
+ const ask=()=>{p.textContent='';p.scrollTop=0;const x=list[i];el('div','font-size:12px;color:#94a3b8','سوال '+(i+1)+' از '+list.length,p);el('div',card+';font-weight:bold',x.q,p);
+  const next=el('button',btn+';text-align:center;background:#0ea5e9;opacity:.4',i<list.length-1?'سوال بعدی':'دیدن نتیجه');next.disabled=true;
+  const opts=x.o.map((o,j)=>{const b=el('button',btn,o,p);b.onclick=()=>{ans[i]=j;opts.forEach((y,k)=>{y.style.borderColor=k===j?'#38bdf8':'#334155';y.style.background=k===j?'#075985':'#1e293b'});next.disabled=false;next.style.opacity=1};return b});
+  p.appendChild(next);next.onclick=()=>{++i<list.length?ask():result()}};
+ const result=()=>{p.textContent='';p.scrollTop=0;const good=list.filter((x,k)=>ans[k]===x.a).length,pc=Math.round(good*100/list.length);
+  const ring=el('div','width:190px;height:190px;margin:30px auto;border-radius:50%;display:grid;place-items:center;transition:opacity .4s,transform .4s;background:conic-gradient(#22c55e '+pc+'%,#ef4444 0)',null,p);
+  el('div','width:145px;height:145px;border-radius:50%;background:#0f172a;display:grid;place-items:center;font-size:36px;font-weight:bold',pc+'٪',ring);
+  el('div','text-align:center','درست '+pc+'٪ | غلط '+(100-pc)+'٪',p);
+  p.onscroll=()=>{const v=Math.max(0,1-p.scrollTop/220);ring.style.opacity=v;ring.style.transform='scale('+(.6+.4*v)+')'};
+  [false,true].forEach(ok=>list.forEach((x,k)=>{if((ans[k]===x.a)!==ok)return;const c=el('div',card+';border:2px solid '+(ok?'#22c55e':'#ef4444'),null,p);el('b','display:block',(ok?'✅ ':'❌ ')+x.q,c);if(!ok)el('div','color:#fca5a5','جواب تو: '+x.o[ans[k]],c);el('div','color:#86efac','جواب درست: '+x.o[x.a],c);el('div','font-size:13px;color:#cbd5e1',x.e||'',c)}));
+  el('button',btn+';text-align:center','بستن',p).onclick=()=>history.back()};
+ ask()};
+ addEventListener('popstate',()=>$('av-exam')?.remove());
  addEventListener('popstate',e=>{if(currentView==='quiz'){const s=e.state?.step||'quiz-setup';steps.forEach(x=>$(x).classList.toggle('hidden',x!==s))}});
 });
 })();

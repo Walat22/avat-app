@@ -15,7 +15,7 @@ async function page(url) {
 async function api(type, q) {
   if (type === 'quiz') {
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.GROQ_KEY },
-      body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b', response_format: { type: 'json_object' }, messages: [{ role: 'user', content: `۵ سوال چهارگزینه‌ای فارسی برای «${q}» بساز. فقط JSON: {"items":[{"q":"","o":["","","",""],"a":0}]} که a شماره گزینه درست از صفر است.` }] }), signal: AbortSignal.timeout(40000) });
+      body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b', response_format: { type: 'json_object' }, messages: [{ role: 'user', content: `۱۰ سوال چهارگزینه‌ای فارسی برای «${q}» بساز. فقط JSON: {"items":[{"q":"","o":["","","",""],"a":0,"e":""}]} که a شماره گزینه درست از صفر و e توضیح کوتاه جواب است.` }] }), signal: AbortSignal.timeout(40000) });
     const d = await r.json(); if (!d.choices) throw new Error(process.env.GROQ_KEY ? (d.error?.message || 'no result') : 'GROQ_KEY is not set');
     return JSON.parse(d.choices[0].message.content);
   }
